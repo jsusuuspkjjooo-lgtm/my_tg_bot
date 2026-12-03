@@ -2,7 +2,7 @@ import random
 from telegram import Update
 from telegram.ext import Application, CommandHandler, ContextTypes
 
-# Вставь сюда свой НОВЫЙ токен (после перевыпуска в BotFather)
+# Вставь сюда свой токен
 TOKEN = "9237266531:AAGlKjgorJduGUOraQlFtDs9-1JK2GNt0aQ"
 
 # Список слов для команды /random
@@ -43,7 +43,7 @@ async def duels(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = "в разработке ⚔️"
     await update.message.reply_text(text)
 
-async def dice(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def cube(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = "в разработке 🎲"
     await update.message.reply_text(text)
 
@@ -56,17 +56,18 @@ async def update_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_markdown(text)
 
 async def commands_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # Текст с обновленными названиями команд
     text = (
         "Вот список команд, которые я умею:\n\n"
         "🔹 /dox — секретное слово.\n"
-        "🔹 /новости — информация о боте.\n"
-        "🔹 /команды — показывает список команд.\n"
-        "🔹 /подарок — бесплатный подарок\n"
-        "🔹 /пасхалка — секретное слово.\n"
+        "🔹 /news — информация о боте.\n"
+        "🔹 /commands — показывает список команд.\n"
+        "🔹 /gift — бесплатный подарок\n"
+        "🔹 /easter_egg — секретное слово.\n"
         "🔹 /random — рандомный участник чата.\n"
-        "🔹 /дуэли — игра в дуэли (pvp)\n"
-        "🔹 /кубы — игра в кубик (pvp)\n"
-        "🔹 /инфо — информация об обновлениях."
+        "🔹 /duels — игра в дуэли (pvp)\n"
+        "🔹 /cube — игра в кубик (pvp)\n"
+        "🔹 /info — информация об обновлениях."
     )
     await update.message.reply_text(text)
 
@@ -75,16 +76,17 @@ async def commands_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
 def main():
     app = Application.builder().token(TOKEN).build()
     
+    # Все команды теперь на английском!
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("dox", dox))
     app.add_handler(CommandHandler("random", random_word))
-    app.add_handler(CommandHandler("подарок", gift))
-    app.add_handler(CommandHandler("новости", news))
-    app.add_handler(CommandHandler("пасхалка", easter_egg))
-    app.add_handler(CommandHandler("дуэли", duels))
-    app.add_handler(CommandHandler("кубы", dice))
-    app.add_handler(CommandHandler("команды", commands_list))
-    app.add_handler(CommandHandler("инфо", update_info))
+    app.add_handler(CommandHandler("gift", gift))
+    app.add_handler(CommandHandler("news", news))
+    app.add_handler(CommandHandler("easter_egg", easter_egg))
+    app.add_handler(CommandHandler("duels", duels))
+    app.add_handler(CommandHandler("cube", cube))
+    app.add_handler(CommandHandler("commands", commands_list))
+    app.add_handler(CommandHandler("info", update_info))
     
     app.run_polling()
 
