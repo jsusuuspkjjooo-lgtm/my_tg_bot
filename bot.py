@@ -2,7 +2,7 @@ from telegram import Update
 from telegram.ext import Application, CommandHandler, ContextTypes
 
 # Вставь сюда свой токен
-TOKEN = "9237266531:AAGd9wFtMoRZEZf2zPf5Idp_nIk-nWkcVfU"
+TOKEN = "9237266531:AAGlKjgorJduGUOraQlFtDs9-1JK2GNt0aQ"
 DOX_TEXT = "пошел нахуй"
 
 async def dox(update: Update, context: ContextTypes.DEFAULT_TYPE):
