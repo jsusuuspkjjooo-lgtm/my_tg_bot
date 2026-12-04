@@ -28,16 +28,37 @@ ANGRY_REPLIES = [
     "Иди отсюда, долбоеб, я с такими тупыми даже общаться не хочу.",
     "Твой ник звучит как название дешевого носка. Иди нахуй.",
     "Я тебя вычислил, ты бот? Нет? Тогда че ты мне пишешь, чмо?",
-    # Твои новые фразы:
+    
+    # Твои старые фразы:
     "пошел нахуй сын пидораса",
     "дочь шлюхи я твой рот ебал",
     "сходи нахуй ебанат",
-    "да завали свое ебало губка ебаная"
+    "да завали свое ебало губка ебаная",
+    
+    # Твои новые фразы:
+    "Я твой рот ебал",
+    "блядство",
+    "дочь шлюхи",
+    "сын хуйни",
+    "порваный туз",
+    
+    # Еще 10 новых фраз для разнообразия:
+    "Иди нахуй, кожаный ублюдок, мне лень даже тебя оскорблять.",
+    "Ты позор своих родителей, иди уроки делай, двоечник.",
+    "Ты че там кряхтишь? Иди в туалет сходи, засранец.",
+    "Я даже не знаю, что тупее: твои вопросы или твое лицо.",
+    "Ты выглядишь как ошибка 404, иди нахуй отсюда.",
+    "Заткнись, уебок, от тебя воняет даже через экран.",
+    "Ты кто вообще? Иди нахуй, я с тобой не разговариваю.",
+    "Мозг твой размером с грецкий орех, иди нахуй.",
+    "На твоем месте я бы удалил телеграм и сидел молча.",
+    "Ты че такой дерзкий? Иди нахуй, петушара."
 ]
 
 # --- БАЗЫ ИГР ---
 active_duels = {} 
 active_cubes = {}  
+active_mines = {} 
 
 # --- ОСНОВНЫЕ КОМАНДЫ ---
 
@@ -63,8 +84,9 @@ async def update_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def update_news(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = (
         "📜 **История обновлений бота:**\n\n"
-        "🚀 **Версия 1.8** (04.12.2026)\n"
-        "> 🤖 Бот теперь отвечает на упоминания (ИИ-режим).\n"
+        "🚀 **Версия 2.1** (05.12.2026)\n"
+        "> 💣 Добавлена игра в Мины (PvP).\n"
+        "> 🗣 Расширен словарный запас бота.\n"
         "> 🔧 Пофикшены баги."
     )
     await update.message.reply_markdown(text)
@@ -79,6 +101,7 @@ async def commands_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "> 🔹 /random — рандомный участник\n"
         "> 🔹 /duel — дуэль (PvP)\n"
         "> 🔹 /cube — игра в кубик (PvP)\n"
+        "> 🔹 /mines — игра в мины (PvP)\n"
         "> 🔹 /info — информация об ИИ-помощнике"
     )
     await update.message.reply_markdown(text)
@@ -90,8 +113,6 @@ async def commands_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def ai_mention_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message_text = update.message.text.lower()
-    
-    # Проверяем, есть ли в тексте имя бота
     if "друн" in message_text:
         reply = random.choice(ANGRY_REPLIES)
         await update.message.reply_text(reply, reply_to_message_id=update.message.message_id)
@@ -374,32 +395,129 @@ async def duel_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await send_duel_buttons(query.message, chat_id, duel_id)
 
 
-# --- ЗАПУСК БОТА ---
+# ==========================================
+# ИГРА 3: МИНЫ
+# ==========================================
 
-def main():
-    app = Application.builder().token(TOKEN).build()
-    
-    app.add_handler(CommandHandler("start", start))
-    app.add_handler(CommandHandler("dox", dox))
-    app.add_handler(CommandHandler("random", random_word))
-    app.add_handler(CommandHandler("gift", gift))
-    app.add_handler(CommandHandler("commands", commands_list))
-    app.add_handler(CommandHandler("info", update_info))
-    app.add_handler(CommandHandler("update", update_news))
-    
-    app.add_handler(CommandHandler("cube", cube_start))
-    app.add_handler(CommandHandler("duel", duel_start))
-    
-    # Обработчик для ИИ
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, ai_mention_handler))
-    
-    app.add_handler(CallbackQueryHandler(cube_accept, pattern="^accept_cube_"))
-    
-    app.add_handler(CallbackQueryHandler(duel_accept, pattern="^duelaccept_duel_"))
-    app.add_handler(CallbackQueryHandler(duel_decline, pattern="^dueldecline_duel_"))
-    app.add_handler(CallbackQueryHandler(duel_action, pattern="^duel(shoot|aim|reset)_duel_"))
-    
-    app.run_polling()
+async def mines_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_chat.type not in ['group', 'supergroup']:
+        return await update.message.reply_text("Эту игру можно запускать только в группах!")
 
-if __name__ == "__main__":
-    main()
+    if not update.message.entities:
+        return await update.message.reply_text("Напиши: /mines @username")
+
+    target_username = None
+    for entity in update.message.entities:
+        if entity.type == "mention":
+            target_username = update.message.text[entity.offset:entity.offset+entity.length]
+            break
+        elif entity.type == "text_mention":
+            target_username = f"id_{entity.user.id}"
+            break
+
+    if not target_username:
+        return await update.message.reply_text("Тегни противника через @.")
+
+    mines_id = f"mines_{int(time.time())}_{random.randint(1000, 9999)}"
+    
+    keyboard = [[InlineKeyboardButton("Принять вызов 💣", callback_data=f"minesaccept_{mines_id}")]]
+    reply_markup = InlineKeyboardMarkup(keyboard)
+
+    active_mines[mines_id] = {
+        "p1_id": update.effective_user.id,
+        "p1_name": update.effective_user.first_name,
+        "target": target_username.replace("@", "").lower()
+    }
+
+    await update.message.reply_text(
+        f"⚔️ {update.effective_user.first_name} вызывает {target_username} на минное поле!\nПримешь вызов?",
+        reply_markup=reply_markup
+    )
+
+async def mines_accept(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    user_who_clicked = query.from_user
+    
+    mines_id = query.data.replace("minesaccept_", "")
+    
+    if mines_id not in active_mines:
+        return await query.answer("Игра устарела. Вызовите заново.", show_alert=True)
+
+    game_data = active_mines[mines_id]
+    target_username = game_data["target"]
+
+    if target_username.startswith("id_"):
+        target_id = int(target_username.split("_")[1])
+        if user_who_clicked.id != target_id:
+            return await query.answer("Этот вызов не для тебя!", show_alert=True)
+    else:
+        clicker_username = user_who_clicked.username.lower() if user_who_clicked.username else ""
+        if clicker_username != target_username:
+            return await query.answer("Этот вызов не для тебя! Пусть ответит тот, кого тегнули.", show_alert=True)
+
+    await query.answer()
+    await query.message.edit_reply_markup(reply_markup=None)
+
+    bomb_index = random.randint(0, 8)
+    
+    active_mines[mines_id].update({
+        "p2_id": user_who_clicked.id,
+        "p2_name": user_who_clicked.first_name,
+        "bomb": bomb_index,
+        "opened": [], 
+        "turn": 1 
+    })
+
+    await query.message.edit_text("Бомба заложена! Осторожно выбирайте клетки.")
+    await send_mines_board(query.message, mines_id)
+
+async def send_mines_board(message, mines_id):
+    game = active_mines[mines_id]
+    turn_name = game["p1_name"] if game["turn"] == 1 else game["p2_name"]
+    
+    keyboard = []
+    for row in range(3):
+        row_buttons = []
+        for col in range(3):
+            idx = row * 3 + col
+            if idx in game["opened"]:
+                row_buttons.append(InlineKeyboardButton("✅", callback_data="ignore"))
+            else:
+                row_buttons.append(InlineKeyboardButton("❓", callback_data=f"minesclick_{mines_id}_{idx}"))
+        keyboard.append(row_buttons)
+
+    reply_markup = InlineKeyboardMarkup(keyboard)
+    text = f"💣 Минное поле\nХод: {turn_name}\nВыбери клетку (не наткнись на бомбу):"
+    await message.reply_text(text, reply_markup=reply_markup)
+
+async def mines_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    
+    parts = query.data.split("_")
+    mines_id = f"{parts[1]}_{parts[2]}_{parts[3]}"
+    clicked_idx = int(parts[4])
+
+    if mines_id not in active_mines:
+        return await query.message.edit_text("Игра окончена.")
+
+    game = active_mines[mines_id]
+    current_turn = game["turn"]
+    
+    if query.from_user.id != (game["p1_id"] if current_turn == 1 else game["p2_id"]):
+        return await query.answer("Сейчас не твой ход!", show_alert=True)
+
+    if clicked_idx in game["opened"]:
+        return await query.answer("Эта клетка уже открыта!", show_alert=True)
+
+    if clicked_idx == game["bomb"]:
+        loser_name = query.from_user.first_name
+        winner_name = game["p1_name"] if current_turn == 2 else game["p2_name"]
+        
+        keyboard = []
+        for row in range(3):
+            row_buttons = []
+            for col in range(3):
+                idx = row * 3 + col
+                if idx == game["bomb"]:
+                    row_buttons.append(InlineKeyboardButton("💥"
