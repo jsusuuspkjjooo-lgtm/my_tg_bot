@@ -17,8 +17,8 @@ RANDOM_WORDS = [
 ]
 
 # --- БАЗЫ ИГР ---
-active_duels = {}  # {duel_id: duel_data}
-active_cubes = {}  # {cube_id: cube_data}
+active_duels = {} 
+active_cubes = {}  
 
 # --- ОСНОВНЫЕ КОМАНДЫ ---
 
@@ -44,8 +44,8 @@ async def update_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def update_news(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = (
         "📜 **История обновлений бота:**\n\n"
-        "🚀 **Версия 1.6** (04.12.2026)\n"
-        "> ⚔️ Сброс прицела теперь сбрасывает прицел только противнику.\n"
+        "🚀 **Версия 1.7** (04.12.2026)\n"
+        "> ⚔️ Дуэль теперь заканчивается с первого попадания.\n"
         "> 🔧 Пофикшены баги."
     )
     await update.message.reply_markdown(text)
@@ -157,7 +157,7 @@ async def cube_accept(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# ИГРА 2: ДУЭЛИ
+# ИГРА 2: ДУЭЛИ (До первого попадания)
 # ==========================================
 
 async def duel_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -187,13 +187,14 @@ async def duel_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
+    # Устанавливаем по 1 жизни
     active_duels[duel_id] = {
         "challenger_id": update.effective_user.id,
         "challenger_name": update.effective_user.first_name,
         "target": target_username.replace("@", "").lower(),
         "p1_id": update.effective_user.id,
         "p1_name": update.effective_user.first_name,
-        "hp1": 2, "hp2": 2,
+        "hp1": 1, "hp2": 1,
         "aim1": 0, "aim2": 0,
         "turn": 1
     }
@@ -266,7 +267,6 @@ async def send_duel_buttons(message, chat_id, duel_id):
     turn = duel_data["turn"]
     current_name = duel_data["p1_name"] if turn == 1 else duel_data["p2_name"]
     
-    # Убрал строку со счетом ХП, оставил только ход и прицел
     text = (
         f"🔫 Ход: {current_name}\n"
         f"🎯 Прицел: {duel_data['aim1'] if turn == 1 else duel_data['aim2']} (макс +40%)"
@@ -302,7 +302,6 @@ async def duel_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     opponent_key = "2" if current_turn == 1 else "1"
 
     if action_type == "duelaim":
-        # Увеличиваем свой прицел и передаем ход
         duel[f"aim{user_key}"] = min(40, duel[f"aim{user_key}"] + 10)
         duel["turn"] = 2 if current_turn == 1 else 1
         
@@ -311,7 +310,7 @@ async def duel_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     elif action_type == "duelreset":
-        # Сбрасываем прицел ТОЛЬКО ПРОТИВНИКУ (не трогаем свой)
+        # Сбрасываем прицел ТОЛЬКО ПРОТИВНИКУ
         duel[f"aim{opponent_key}"] = 0
         duel["turn"] = 2 if current_turn == 1 else 1
         
@@ -331,9 +330,9 @@ async def duel_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         duel[f"aim{user_key}"] = 0
 
+        # Проверка на победу (так как жизней всего 1, то при попадании сразу 0)
         if duel[f"hp{opponent_key}"] <= 0:
             winner = duel[f"p{user_key}_name"]
-            # Убрал счетчик ХП из финального сообщения
             await query.message.edit_text(
                 f"{result_text}\n\n"
                 f"💀 Противник повержен!\n🏆 Победитель: {winner}"
