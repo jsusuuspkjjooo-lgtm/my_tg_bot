@@ -17,7 +17,6 @@ RANDOM_WORDS = [
 ]
 
 # --- БАЗЫ ИГР ---
-# Теперь мы храним игры в общем словаре по ID, чтобы они не мешали друг другу
 active_duels = {}  # {duel_id: duel_data}
 active_cubes = {}  # {cube_id: cube_data}
 
@@ -45,8 +44,8 @@ async def update_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def update_news(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = (
         "📜 **История обновлений бота:**\n\n"
-        "🚀 **Версия 1.4** (04.12.2026)\n"
-        "> ⚔️ Теперь можно запускать несколько дуэлей и игр в кубы одновременно!\n"
+        "🚀 **Версия 1.6** (04.12.2026)\n"
+        "> ⚔️ Сброс прицела теперь сбрасывает прицел только противнику.\n"
         "> 🔧 Пофикшены баги."
     )
     await update.message.reply_markdown(text)
@@ -67,7 +66,7 @@ async def commands_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# ИГРА 1: КУБЫ (Поддержка нескольких игр)
+# ИГРА 1: КУБЫ
 # ==========================================
 
 async def cube_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -89,13 +88,11 @@ async def cube_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not target_username:
         return await update.message.reply_text("Тегни противника через @.")
 
-    # Создаем уникальный ID для этой конкретной игры
     cube_id = f"cube_{int(time.time())}_{random.randint(1000, 9999)}"
     
     keyboard = [[InlineKeyboardButton("Принять вызов 🎲", callback_data=f"accept_{cube_id}")]]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
-    # Сохраняем данные игры в общий словарь
     active_cubes[cube_id] = {
         "challenger_name": update.effective_user.first_name,
         "target": target_username.replace("@", "").lower()
@@ -110,7 +107,6 @@ async def cube_accept(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     user_who_clicked = query.from_user
     
-    # Достаем ID игры из кнопки
     cube_id = query.data.replace("accept_", "")
     
     if cube_id not in active_cubes:
@@ -157,13 +153,11 @@ async def cube_accept(update: Update, context: ContextTypes.DEFAULT_TYPE):
         result_text += "🤝 Ничья!"
 
     await query.message.reply_text(result_text)
-    
-    # Удаляем игру из памяти после завершения
     del active_cubes[cube_id]
 
 
 # ==========================================
-# ИГРА 2: ДУЭЛИ (Поддержка нескольких игр)
+# ИГРА 2: ДУЭЛИ
 # ==========================================
 
 async def duel_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -185,7 +179,6 @@ async def duel_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not target_username:
         return await update.message.reply_text("Тегни противника через @.")
 
-    # Создаем уникальный ID для дуэли
     duel_id = f"duel_{int(time.time())}_{random.randint(1000, 9999)}"
 
     keyboard = [
@@ -235,7 +228,6 @@ async def duel_accept(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
     await query.message.edit_reply_markup(reply_markup=None)
 
-    # Записываем второго игрока
     game_data["p2_id"] = user_who_clicked.id
     game_data["p2_name"] = user_who_clicked.first_name
 
@@ -274,9 +266,9 @@ async def send_duel_buttons(message, chat_id, duel_id):
     turn = duel_data["turn"]
     current_name = duel_data["p1_name"] if turn == 1 else duel_data["p2_name"]
     
+    # Убрал строку со счетом ХП, оставил только ход и прицел
     text = (
         f"🔫 Ход: {current_name}\n"
-        f"❤️ {duel_data['p1_name']}: {duel_data['hp1']} | {duel_data['p2_name']}: {duel_data['hp2']}\n"
         f"🎯 Прицел: {duel_data['aim1'] if turn == 1 else duel_data['aim2']} (макс +40%)"
     )
     
@@ -293,9 +285,7 @@ async def duel_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
     chat_id = query.message.chat_id
     
-    # Достаем действие и ID дуэли из кнопки
-    # callback_data выглядит как "duelshoot_duel_12345_6789"
-    parts = query.data.split("_", 1) # ["duelshoot", "duel_12345_6789"]
+    parts = query.data.split("_", 1)
     action_type = parts[0]
     duel_id = parts[1]
     
@@ -312,15 +302,20 @@ async def duel_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     opponent_key = "2" if current_turn == 1 else "1"
 
     if action_type == "duelaim":
+        # Увеличиваем свой прицел и передаем ход
         duel[f"aim{user_key}"] = min(40, duel[f"aim{user_key}"] + 10)
-        await query.message.edit_text(f"🎯 {query.from_user.first_name} прицелился (+10% к шансу).")
+        duel["turn"] = 2 if current_turn == 1 else 1
+        
+        await query.message.edit_text(f"🎯 {query.from_user.first_name} прицелился (+10% к шансу).\nХод переходит к противнику.")
         await send_duel_buttons(query.message, chat_id, duel_id)
         return
 
     elif action_type == "duelreset":
+        # Сбрасываем прицел ТОЛЬКО ПРОТИВНИКУ (не трогаем свой)
         duel[f"aim{opponent_key}"] = 0
-        duel[f"aim{user_key}"] = 0
-        await query.message.edit_text(f"🛡️ {query.from_user.first_name} сбросил прицел.")
+        duel["turn"] = 2 if current_turn == 1 else 1
+        
+        await query.message.edit_text(f"🛡️ {query.from_user.first_name} сбросил прицел противнику.\nХод переходит к противнику.")
         await send_duel_buttons(query.message, chat_id, duel_id)
         return
 
@@ -330,15 +325,19 @@ async def duel_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         
         if roll <= hit_chance:
             duel[f"hp{opponent_key}"] -= 1
-            result_text = f"💥 БАХ! {query.from_user.first_name} попал! ({roll} из {hit_chance})"
+            result_text = f"💥 БАХ! {query.from_user.first_name} попал!"
         else:
-            result_text = f"💨 Промах! {query.from_user.first_name} не попал. ({roll} из {hit_chance})"
+            result_text = f"💨 Промах! {query.from_user.first_name} не попал."
 
         duel[f"aim{user_key}"] = 0
 
         if duel[f"hp{opponent_key}"] <= 0:
             winner = duel[f"p{user_key}_name"]
-            await query.message.edit_text(f"{result_text}\n\n💀 Противник повержен!\n🏆 Победитель: {winner}")
+            # Убрал счетчик ХП из финального сообщения
+            await query.message.edit_text(
+                f"{result_text}\n\n"
+                f"💀 Противник повержен!\n🏆 Победитель: {winner}"
+            )
             del active_duels[duel_id]
             return
 
@@ -363,10 +362,8 @@ def main():
     app.add_handler(CommandHandler("cube", cube_start))
     app.add_handler(CommandHandler("duel", duel_start))
     
-    # Обработчик для кнопок кубов
     app.add_handler(CallbackQueryHandler(cube_accept, pattern="^accept_cube_"))
     
-    # Обработчики для кнопок дуэлей
     app.add_handler(CallbackQueryHandler(duel_accept, pattern="^duelaccept_duel_"))
     app.add_handler(CallbackQueryHandler(duel_decline, pattern="^dueldecline_duel_"))
     app.add_handler(CallbackQueryHandler(duel_action, pattern="^duel(shoot|aim|reset)_duel_"))
