@@ -86,7 +86,6 @@ async def update_news(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_markdown(text)
 
 async def commands_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # Добавил /bom в список
     text = (
         "✨ **Меню команд бота:**\n\n"
         "> 🔹 /dox — секретное слово\n"
@@ -389,9 +388,10 @@ async def duel_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.edit_text(result_text)
         await send_duel_buttons(query.message, chat_id, duel_id)
 
+# КОНЕЦ ПЕРВОЙ ЧАСТИ. СТАВЬ КУРСОР СЮДА И ВСТАВЛЯЙ ВТОРУЮ.
 
 # ==========================================
-# ИГРА 3: БОМБЫ (бывшие мины)
+# ИГРА 3: БОМБЫ
 # ==========================================
 
 async def bom_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -517,4 +517,76 @@ async def bom_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 if idx == game["bomb"]:
                     row_buttons.append(InlineKeyboardButton("💥", callback_data="ignore"))
                 elif idx in game["opened"]:
-                    row_buttons.append(
+                    row_buttons.append(InlineKeyboardButton("✅", callback_data="ignore"))
+                else:
+                    row_buttons.append(InlineKeyboardButton("❓", callback_data="ignore"))
+            keyboard.append(row_buttons)
+        
+        await query.message.edit_text(
+            f"💥 БАМ! {loser_name} подорвался на бомбе!\n\n"
+            f"🏆 Победитель: {winner_name}",
+            reply_markup=InlineKeyboardMarkup(keyboard)
+        )
+        del active_mines[bom_id]
+        return
+
+    game["opened"].append(clicked_idx)
+
+    if len(game["opened"]) == 8:
+        keyboard = []
+        for row in range(3):
+            row_buttons = []
+            for col in range(3):
+                idx = row * 3 + col
+                if idx == game["bomb"]:
+                    row_buttons.append(InlineKeyboardButton("💣", callback_data="ignore"))
+                else:
+                    row_buttons.append(InlineKeyboardButton("✅", callback_data="ignore"))
+            keyboard.append(row_buttons)
+            
+        await query.message.edit_text(
+            "🤝 Ничья! Все безопасные клетки открыты, никто не наткнулся на бомбу.",
+            reply_markup=InlineKeyboardMarkup(keyboard)
+        )
+        del active_mines[bom_id]
+        return
+
+    game["turn"] = 2 if current_turn == 1 else 1
+    await query.message.delete()
+    await send_bom_board(query.message, bom_id)
+
+
+# ==========================================
+# ЗАПУСК БОТА
+# ==========================================
+
+def main():
+    app = Application.builder().token(TOKEN).build()
+    
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("dox", dox))
+    app.add_handler(CommandHandler("random", random_word))
+    app.add_handler(CommandHandler("gift", gift))
+    app.add_handler(CommandHandler("commands", commands_list))
+    app.add_handler(CommandHandler("info", update_info))
+    app.add_handler(CommandHandler("update", update_news))
+    
+    app.add_handler(CommandHandler("cube", cube_start))
+    app.add_handler(CommandHandler("duel", duel_start))
+    app.add_handler(CommandHandler("bom", bom_start))
+    
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, ai_mention_handler))
+    
+    app.add_handler(CallbackQueryHandler(cube_accept, pattern="^accept_cube_"))
+    
+    app.add_handler(CallbackQueryHandler(duel_accept, pattern="^duelaccept_duel_"))
+    app.add_handler(CallbackQueryHandler(duel_decline, pattern="^dueldecline_duel_"))
+    app.add_handler(CallbackQueryHandler(duel_action, pattern="^duel(shoot|aim|reset)_duel_"))
+    
+    app.add_handler(CallbackQueryHandler(bom_accept, pattern="^bomaccept_bom_"))
+    app.add_handler(CallbackQueryHandler(bom_click, pattern="^bomclick_bom_"))
+    
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()
