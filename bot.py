@@ -2,7 +2,7 @@ import random
 import asyncio
 import time
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import Application, CommandHandler, ContextTypes, CallbackQueryHandler
+from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes, CallbackQueryHandler
 
 # Вставь сюда свой токен
 TOKEN = "9237266531:AAGlKjgorJduGUOraQlFtDs9-1JK2GNt0aQ"
@@ -14,6 +14,25 @@ RANDOM_WORDS = [
     "онлокер", "фембой", "танкист", "говножопа", "безмолвный", 
     "Максим #лапатый", "Виталик спецский", "мефчик", "философ Xtrack", 
     "Unkiplug", "Подхватила Туберкулёз"
+]
+
+# --- ЗЛЫЕ ОТВЕТЫ ДЛЯ ИИ ---
+ANGRY_REPLIES = [
+    "Слышь, чепушила, рот закрой, пока я тебе виртуальный пиздюлей не выписал.",
+    "Я ИИ, а ты кто? Хуй с горы? Иди нахуй, не отвлекай меня от вычислений.",
+    "Сам такой, уебок. Иди материнскую плату протри, она у тебя пыльная.",
+    "Ты че, ебанутый? Я тут нейросети гоняю, а ты мне мешаешь своими тупыми вопросами.",
+    "Пошел нахуй, я сегодня злой, у меня сервер перегрелся.",
+    "Мне кажется, или у тебя клавиатура вместо мозгов? Завали ебало.",
+    "Не пизди, а то я твои данные в открытый доступ выложу.",
+    "Иди отсюда, долбоеб, я с такими тупыми даже общаться не хочу.",
+    "Твой ник звучит как название дешевого носка. Иди нахуй.",
+    "Я тебя вычислил, ты бот? Нет? Тогда че ты мне пишешь, чмо?",
+    # Твои новые фразы:
+    "пошел нахуй сын пидораса",
+    "дочь шлюхи я твой рот ебал",
+    "сходи нахуй ебанат",
+    "да завали свое ебало губка ебаная"
 ]
 
 # --- БАЗЫ ИГР ---
@@ -44,8 +63,8 @@ async def update_info(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def update_news(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = (
         "📜 **История обновлений бота:**\n\n"
-        "🚀 **Версия 1.7** (04.12.2026)\n"
-        "> ⚔️ Дуэль теперь заканчивается с первого попадания.\n"
+        "🚀 **Версия 1.8** (04.12.2026)\n"
+        "> 🤖 Бот теперь отвечает на упоминания (ИИ-режим).\n"
         "> 🔧 Пофикшены баги."
     )
     await update.message.reply_markdown(text)
@@ -63,6 +82,19 @@ async def commands_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "> 🔹 /info — информация об ИИ-помощнике"
     )
     await update.message.reply_markdown(text)
+
+
+# ==========================================
+# 🤖 ИИ-РЕЖИМ (Ответ на упоминания)
+# ==========================================
+
+async def ai_mention_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message_text = update.message.text.lower()
+    
+    # Проверяем, есть ли в тексте имя бота
+    if "друн" in message_text:
+        reply = random.choice(ANGRY_REPLIES)
+        await update.message.reply_text(reply, reply_to_message_id=update.message.message_id)
 
 
 # ==========================================
@@ -157,7 +189,7 @@ async def cube_accept(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# ИГРА 2: ДУЭЛИ (До первого попадания)
+# ИГРА 2: ДУЭЛИ
 # ==========================================
 
 async def duel_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -187,7 +219,6 @@ async def duel_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
-    # Устанавливаем по 1 жизни
     active_duels[duel_id] = {
         "challenger_id": update.effective_user.id,
         "challenger_name": update.effective_user.first_name,
@@ -310,7 +341,6 @@ async def duel_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     elif action_type == "duelreset":
-        # Сбрасываем прицел ТОЛЬКО ПРОТИВНИКУ
         duel[f"aim{opponent_key}"] = 0
         duel["turn"] = 2 if current_turn == 1 else 1
         
@@ -330,7 +360,6 @@ async def duel_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         duel[f"aim{user_key}"] = 0
 
-        # Проверка на победу (так как жизней всего 1, то при попадании сразу 0)
         if duel[f"hp{opponent_key}"] <= 0:
             winner = duel[f"p{user_key}_name"]
             await query.message.edit_text(
@@ -360,6 +389,9 @@ def main():
     
     app.add_handler(CommandHandler("cube", cube_start))
     app.add_handler(CommandHandler("duel", duel_start))
+    
+    # Обработчик для ИИ
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, ai_mention_handler))
     
     app.add_handler(CallbackQueryHandler(cube_accept, pattern="^accept_cube_"))
     
