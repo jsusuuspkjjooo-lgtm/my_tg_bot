@@ -28,21 +28,15 @@ ANGRY_REPLIES = [
     "Иди отсюда, долбоеб, я с такими тупыми даже общаться не хочу.",
     "Твой ник звучит как название дешевого носка. Иди нахуй.",
     "Я тебя вычислил, ты бот? Нет? Тогда че ты мне пишешь, чмо?",
-    
-    # Твои старые фразы:
     "пошел нахуй сын пидораса",
     "дочь шлюхи я твой рот ебал",
     "сходи нахуй ебанат",
     "да завали свое ебало губка ебаная",
-    
-    # Твои новые фразы:
     "Я твой рот ебал",
     "блядство",
     "дочь шлюхи",
     "сын хуйни",
     "порваный туз",
-    
-    # Еще 10 новых фраз для разнообразия:
     "Иди нахуй, кожаный ублюдок, мне лень даже тебя оскорблять.",
     "Ты позор своих родителей, иди уроки делай, двоечник.",
     "Ты че там кряхтишь? Иди в туалет сходи, засранец.",
@@ -85,13 +79,14 @@ async def update_news(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = (
         "📜 **История обновлений бота:**\n\n"
         "🚀 **Версия 2.1** (05.12.2026)\n"
-        "> 💣 Добавлена игра в Мины (PvP).\n"
+        "> 💣 Добавлена игра в Бомбы (/bom).\n"
         "> 🗣 Расширен словарный запас бота.\n"
         "> 🔧 Пофикшены баги."
     )
     await update.message.reply_markdown(text)
 
 async def commands_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # Добавил /bom в список
     text = (
         "✨ **Меню команд бота:**\n\n"
         "> 🔹 /dox — секретное слово\n"
@@ -101,7 +96,7 @@ async def commands_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
         "> 🔹 /random — рандомный участник\n"
         "> 🔹 /duel — дуэль (PvP)\n"
         "> 🔹 /cube — игра в кубик (PvP)\n"
-        "> 🔹 /mines — игра в мины (PvP)\n"
+        "> 🔹 /bom — игра в бомбы (PvP)\n"
         "> 🔹 /info — информация об ИИ-помощнике"
     )
     await update.message.reply_markdown(text)
@@ -396,15 +391,15 @@ async def duel_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# ИГРА 3: МИНЫ
+# ИГРА 3: БОМБЫ (бывшие мины)
 # ==========================================
 
-async def mines_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def bom_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.type not in ['group', 'supergroup']:
         return await update.message.reply_text("Эту игру можно запускать только в группах!")
 
     if not update.message.entities:
-        return await update.message.reply_text("Напиши: /mines @username")
+        return await update.message.reply_text("Напиши: /bom @username")
 
     target_username = None
     for entity in update.message.entities:
@@ -418,12 +413,12 @@ async def mines_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not target_username:
         return await update.message.reply_text("Тегни противника через @.")
 
-    mines_id = f"mines_{int(time.time())}_{random.randint(1000, 9999)}"
+    bom_id = f"bom_{int(time.time())}_{random.randint(1000, 9999)}"
     
-    keyboard = [[InlineKeyboardButton("Принять вызов 💣", callback_data=f"minesaccept_{mines_id}")]]
+    keyboard = [[InlineKeyboardButton("Принять вызов 💣", callback_data=f"bomaccept_{bom_id}")]]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
-    active_mines[mines_id] = {
+    active_mines[bom_id] = {
         "p1_id": update.effective_user.id,
         "p1_name": update.effective_user.first_name,
         "target": target_username.replace("@", "").lower()
@@ -434,16 +429,16 @@ async def mines_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=reply_markup
     )
 
-async def mines_accept(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def bom_accept(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     user_who_clicked = query.from_user
     
-    mines_id = query.data.replace("minesaccept_", "")
+    bom_id = query.data.replace("bomaccept_", "")
     
-    if mines_id not in active_mines:
+    if bom_id not in active_mines:
         return await query.answer("Игра устарела. Вызовите заново.", show_alert=True)
 
-    game_data = active_mines[mines_id]
+    game_data = active_mines[bom_id]
     target_username = game_data["target"]
 
     if target_username.startswith("id_"):
@@ -460,7 +455,7 @@ async def mines_accept(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     bomb_index = random.randint(0, 8)
     
-    active_mines[mines_id].update({
+    active_mines[bom_id].update({
         "p2_id": user_who_clicked.id,
         "p2_name": user_who_clicked.first_name,
         "bomb": bomb_index,
@@ -469,10 +464,10 @@ async def mines_accept(update: Update, context: ContextTypes.DEFAULT_TYPE):
     })
 
     await query.message.edit_text("Бомба заложена! Осторожно выбирайте клетки.")
-    await send_mines_board(query.message, mines_id)
+    await send_bom_board(query.message, bom_id)
 
-async def send_mines_board(message, mines_id):
-    game = active_mines[mines_id]
+async def send_bom_board(message, bom_id):
+    game = active_mines[bom_id]
     turn_name = game["p1_name"] if game["turn"] == 1 else game["p2_name"]
     
     keyboard = []
@@ -483,25 +478,25 @@ async def send_mines_board(message, mines_id):
             if idx in game["opened"]:
                 row_buttons.append(InlineKeyboardButton("✅", callback_data="ignore"))
             else:
-                row_buttons.append(InlineKeyboardButton("❓", callback_data=f"minesclick_{mines_id}_{idx}"))
+                row_buttons.append(InlineKeyboardButton("❓", callback_data=f"bomclick_{bom_id}_{idx}"))
         keyboard.append(row_buttons)
 
     reply_markup = InlineKeyboardMarkup(keyboard)
     text = f"💣 Минное поле\nХод: {turn_name}\nВыбери клетку (не наткнись на бомбу):"
     await message.reply_text(text, reply_markup=reply_markup)
 
-async def mines_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def bom_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     
     parts = query.data.split("_")
-    mines_id = f"{parts[1]}_{parts[2]}_{parts[3]}"
+    bom_id = f"{parts[1]}_{parts[2]}_{parts[3]}"
     clicked_idx = int(parts[4])
 
-    if mines_id not in active_mines:
+    if bom_id not in active_mines:
         return await query.message.edit_text("Игра окончена.")
 
-    game = active_mines[mines_id]
+    game = active_mines[bom_id]
     current_turn = game["turn"]
     
     if query.from_user.id != (game["p1_id"] if current_turn == 1 else game["p2_id"]):
@@ -520,4 +515,6 @@ async def mines_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
             for col in range(3):
                 idx = row * 3 + col
                 if idx == game["bomb"]:
-                    row_buttons.append(InlineKeyboardButton("💥"
+                    row_buttons.append(InlineKeyboardButton("💥", callback_data="ignore"))
+                elif idx in game["opened"]:
+                    row_buttons.append(
