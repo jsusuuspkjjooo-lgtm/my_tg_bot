@@ -41,7 +41,6 @@ async def easter_egg(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(text)
 
 async def duels(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    # Дуэли на тех. работах
     text = "⚔️ Дуэли находятся в разработке."
     await update.message.reply_text(text)
 
@@ -69,7 +68,7 @@ async def commands_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(text)
 
 
-# --- ИГРА В КУБИК ---
+# --- ИГРА В КУБИК (С ЗАЩИТОЙ) ---
 
 async def cube_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if update.effective_chat.type not in ['group', 'supergroup']:
@@ -78,33 +77,30 @@ async def cube_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not update.message.entities:
         return await update.message.reply_text("Напиши: /cube @username")
 
-    target_user_id = None
-    target_user_name = None
+    target_username = None
     
-    # Ищем пользователя, на которого кликнули
+    # Ищем @username того, кого вызвали
     for entity in update.message.entities:
-        if entity.type == "text_mention":
-            target_user_id = entity.user.id
-            target_user_name = entity.user.first_name
+        if entity.type == "mention":
+            target_username = update.message.text[entity.offset:entity.offset+entity.length]
             break
-        elif entity.type == "mention":
-            target_user_name = update.message.text[entity.offset:entity.offset+entity.length]
+        elif entity.type == "text_mention":
+            # Если у человека нет @, берем его ID
+            target_username = f"id_{entity.user.id}" 
             break
 
-    if not target_user_name:
+    if not target_username:
         return await update.message.reply_text("Тегни противника через @.")
 
     keyboard = [[InlineKeyboardButton("Принять вызов 🎲", callback_data="accept_cube")]]
     reply_markup = InlineKeyboardMarkup(keyboard)
 
-    # Запоминаем данные вызова (кто кинул и кому)
-    context.chat_data['cube_challenger_id'] = update.effective_user.id
+    # Сохраняем данные игры в чат
     context.chat_data['cube_challenger_name'] = update.effective_user.first_name
-    context.chat_data['cube_target_id'] = target_user_id
-    context.chat_data['cube_target_name'] = target_user_name
+    context.chat_data['cube_target'] = target_username.replace("@", "").lower() # Сохраняем ник без @ и в нижнем регистре
 
     await update.message.reply_text(
-        f"⚔️ {update.effective_user.first_name} вызывает {target_user_name} на бой в кубы!\nПримешь вызов?",
+        f"⚔️ {update.effective_user.first_name} вызывает {target_username} на бой в кубы!\nПримешь вызов?",
         reply_markup=reply_markup
     )
 
@@ -112,35 +108,39 @@ async def cube_accept(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     user_who_clicked = query.from_user
     
-    target_id = context.chat_data.get('cube_target_id')
-    target_name = context.chat_data.get('cube_target_name')
+    target_username = context.chat_data.get('cube_target')
     challenger_name = context.chat_data.get('cube_challenger_name')
 
-    # Проверка: нажимает ли тот, кого вызвали?
-    if target_id and user_who_clicked.id != target_id:
-        return await query.answer("Этот вызов не для тебя! Пусть ответит тот, кого тегнули.", show_alert=True)
-        
-    if not target_id and user_who_clicked.first_name != target_name.replace("@", ""):
-        # Если тегнули по @username, мы не знаем ID, проверяем по имени.
-        pass 
+    # ЖЕСТКАЯ ПРОВЕРКА: Сравниваем @username того, кто нажал, с тем, кого вызвали
+    if not target_username:
+        return await query.answer("Игра устарела. Вызовите заново.", show_alert=True)
 
+    # Если это был вызов по ID (без юзернейма)
+    if target_username.startswith("id_"):
+        target_id = int(target_username.split("_")[1])
+        if user_who_clicked.id != target_id:
+            return await query.answer("Этот вызов не для тебя!", show_alert=True)
+    else:
+        # Если вызов был по @username
+        clicker_username = user_who_clicked.username.lower() if user_who_clicked.username else ""
+        if clicker_username != target_username:
+            return await query.answer("Этот вызов не для тебя! Пусть ответит тот, кого тегнули.", show_alert=True)
+
+    # Если проверка пройдена, запускаем игру
     await query.answer()
     await query.message.edit_reply_markup(reply_markup=None)
     chat_id = query.message.chat_id
 
-    # Кидаем первый кубик (того, кто вызвал)
     await query.message.reply_text(f"🎲 {challenger_name} бросает кубик...")
     msg1 = await context.bot.send_dice(chat_id=chat_id, emoji="🎲")
     score1 = msg1.dice.value
     await asyncio.sleep(3)
 
-    # Кидаем второй кубик (того, кто принял)
     await query.message.reply_text(f"🎲 {user_who_clicked.first_name} бросает кубик...")
     msg2 = await context.bot.send_dice(chat_id=chat_id, emoji="🎲")
     score2 = msg2.dice.value
     await asyncio.sleep(3)
 
-    # Итог
     result_text = (
         f"📊 Результаты:\n"
         f"🎲 {challenger_name}: {score1}\n"
@@ -157,8 +157,7 @@ async def cube_accept(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.message.reply_text(result_text)
     
     # Очищаем память
-    context.chat_data.pop('cube_target_id', None)
-    context.chat_data.pop('cube_target_name', None)
+    context.chat_data.pop('cube_target', None)
     context.chat_data.pop('cube_challenger_name', None)
 
 
@@ -175,9 +174,8 @@ def main():
     app.add_handler(CommandHandler("easter_egg", easter_egg))
     app.add_handler(CommandHandler("commands", commands_list))
     app.add_handler(CommandHandler("info", update_info))
-    app.add_handler(CommandHandler("duels", duels)) # Заглушка для дуэлей
+    app.add_handler(CommandHandler("duels", duels))
     
-    # Игра в кубы
     app.add_handler(CommandHandler("cube", cube_start))
     app.add_handler(CallbackQueryHandler(cube_accept, pattern="accept_cube"))
     
